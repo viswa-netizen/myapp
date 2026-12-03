@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily Expenses</title>
+<style>
+:root{--bg:#EDF2EF;--card:#fff;--ink:#17302B;--mute:#5F7570;--brand:#0F5C54;--brand-ink:#fff;--danger:#C0161B;--danger-bg:#FDE8E8;--line:#D3DFDA;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0E1A18;--card:#16262A;--ink:#E6F0EC;--mute:#8FA7A1;--brand:#3FB8A6;--brand-ink:#08201C;--danger:#FF6B6B;--danger-bg:#3A1A1A;--line:#26403B}}
+:root[data-theme="dark"]{--bg:#0E1A18;--card:#16262A;--ink:#E6F0EC;--mute:#8FA7A1;--brand:#3FB8A6;--brand-ink:#08201C;--danger:#FF6B6B;--danger-bg:#3A1A1A;--line:#26403B}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:17px;line-height:1.4}
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:22px;margin:0 0 14px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+.total{border-left:8px solid var(--brand)}
+.total .label{color:var(--mute);font-size:15px}
+.total .sum{font-size:44px;font-weight:700;line-height:1.1;margin:4px 0}
+.total.over{border-left-color:var(--danger);background:var(--danger-bg)}
+.total.over .sum{color:var(--danger);font-weight:900}
+.alert{display:none;color:var(--danger);font-weight:900;font-size:16px}
+.total.over .alert{display:block}
+.grid{display:grid;gap:12px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:block;font-size:14px;color:var(--mute);font-weight:600;margin-bottom:4px}
+input,select,button{font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+input:focus,select:focus,button:focus-visible{outline:3px solid var(--brand);outline-offset:1px}
+button.save{background:var(--brand);color:var(--brand-ink);border:0;font-weight:700;cursor:pointer}
+.err{color:var(--danger);font-size:14px;min-height:18px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:10px;padding:12px 2px;border-bottom:1px solid var(--line)}
+li:last-child{border-bottom:0}
+.info{flex:1;min-width:0}
+.item{font-weight:600;overflow-wrap:anywhere}
+.date{font-size:14px;color:var(--mute)}
+.amt{font-weight:700;white-space:nowrap}
+li button{width:auto;padding:6px 12px;color:var(--danger);background:transparent;cursor:pointer;font-size:15px}
+.empty{color:var(--mute);padding:8px 2px}
+.head{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:8px}
+.head h2{font-size:18px;margin:0}
+.head div{width:190px}
+h2.sec{font-size:18px;margin:0 0 6px}
+.cat{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+.cat:last-child{border-bottom:0}
+.cat span:last-child{font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <h1>Daily Expenses</h1>
+
+  <section class="panel total" id="totalBox" aria-live="polite">
+    <div class="label" id="monthLabel">This month’s total</div>
+    <div class="sum" id="sum">₹0</div>
+    <div class="alert" id="alert">🚨 Limit crossed: spending is above ₹50,000</div>
+  </section>
+
+  <section class="panel">
+    <h2 class="sec">By category</h2>
+    <div id="cats"></div>
+    <div class="date" style="margin-top:8px">The category is picked automatically from the item name. Items it does not recognise go under Other.</div>
+  </section>
+
+  <section class="panel grid">
+    <div class="row">
+      <div><label for="date">Date (day/month/year)</label><input id="date" type="text" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off"></div>
+      <div><label for="amt">Amount (₹)</label><input id="amt" type="number" inputmode="decimal" min="0" placeholder="250"></div>
+    </div>
+    <div><label for="item">Item name</label><input id="item" type="text" placeholder="Tomatoes"></div>
+    <button class="save" id="save" type="button">Add expense</button>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section class="panel">
+    <div class="head">
+      <h2 class="sec" style="margin:0">Expenses</h2>
+      <div><label for="month">Month</label><select id="month"></select></div>
+    </div>
+    <ul id="list"></ul>
+  </section>
+</main>
+
+<script>
+const KEY = "daily-expenses-v1";
+const LIMIT = 50000;
+const CATS = ["Groceries", "Vegetables", "Fruits", "Transportation", "Other"];
+const WORDS = {
+  Transportation: ["auto", "autorickshaw", "rickshaw", "bus", "taxi", "cab", "ola", "uber", "rapido", "petrol", "diesel", "fuel", "fare", "ticket", "metro", "train", "toll", "parking", "bike", "travel", "transport", "transportation", "ride", "flight"],
+  Groceries: ["rice", "dal", "dhal", "atta", "flour", "wheat", "oil", "sugar", "salt", "jaggery", "milk", "curd", "butter", "ghee", "tea", "coffee", "spice", "masala", "chilli powder", "turmeric", "pulse", "grocery", "groceries", "soap", "biscuit", "bread", "egg", "rava", "sooji", "poha", "maida", "tamarind", "paneer", "cereal"],
+  Vegetables: ["tomato", "onion", "potato", "brinjal", "eggplant", "carrot", "beans", "cabbage", "cauliflower", "spinach", "palak", "okra", "ladies finger", "bhendi", "cucumber", "pumpkin", "gourd", "drumstick", "capsicum", "chilli", "chillies", "garlic", "ginger", "beetroot", "radish", "peas", "coriander", "curry leaf", "curry leaves", "mint", "leafy", "greens", "vegetable", "veg", "raw banana", "raw mango"],
+  Fruits: ["apple", "banana", "mango", "orange", "grape", "papaya", "guava", "pomegranate", "watermelon", "melon", "pineapple", "pear", "sapota", "chikoo", "custard apple", "jackfruit", "lemon", "sweet lime", "mosambi", "kiwi", "strawberry", "berry", "berries", "cherry", "cherries", "plum", "litchi", "lychee", "dates", "fig", "coconut", "fruit"]
+};
+const PATTERNS = Object.keys(WORDS).map(c => [c, new RegExp("\\b(" + WORDS[c].join("|") + ")(s|es)?\\b")]);
+function classify(name) {
+  const t = String(name).toLowerCase();
+  for (const [c, re] of PATTERNS) if (re.test(t)) return c;
+  return "Other";
+}
+let items = [];
+try { items = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { items = []; }
+
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const isoOf = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const dmy = iso => iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4);
+const rupees = n => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const catOf = i => (i.c && i.c !== "Other" && CATS.includes(i.c)) ? i.c : classify(i.n);
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {} }
+
+function parseDMY(s) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s.trim());
+  if (!m) return null;
+  const d = +m[1], mo = +m[2], y = +m[3];
+  const t = new Date(y, mo - 1, d);
+  if (t.getFullYear() !== y || t.getMonth() !== mo - 1 || t.getDate() !== d) return null;
+  return y + "-" + pad(mo) + "-" + pad(d);
+}
+
+const todayIso = isoOf(new Date());
+$("date").value = dmy(todayIso);
+$("date").addEventListener("input", e => {
+  const v = e.target.value.replace(/\D/g, "").slice(0, 8);
+  let out = v.slice(0, 2);
+  if (v.length > 2) out += "/" + v.slice(2, 4);
+  if (v.length > 4) out += "/" + v.slice(4);
+  e.target.value = out;
+});
+
+function buildMonths(selected) {
+  const set = new Set(items.map(i => i.d.slice(0, 7)));
+  set.add(todayIso.slice(0, 7));
+  if (selected) set.add(selected);
+  const sel = $("month");
+  sel.innerHTML = "";
+  Array.from(set).sort().reverse().forEach(ym => {
+    const o = document.createElement("option");
+    o.value = ym;
+    o.textContent = new Date(ym + "-01T00:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+    sel.appendChild(o);
+  });
+  sel.value = selected || todayIso.slice(0, 7);
+}
+
+function render() {
+  const ym = $("month").value;
+  const rows = items.filter(i => i.d.startsWith(ym)).sort((a, b) => b.d.localeCompare(a.d) || b.id - a.id);
+  const total = rows.reduce((s, i) => s + i.a, 0);
+
+  $("monthLabel").textContent = "Total for " + $("month").selectedOptions[0].textContent;
+  $("sum").textContent = (total > LIMIT ? "🚨 " : "") + rupees(total);
+  $("totalBox").classList.toggle("over", total > LIMIT);
+
+  const by = {}; CATS.forEach(c => by[c] = 0);
+  rows.forEach(i => by[catOf(i)] += i.a);
+  $("cats").innerHTML = "";
+  CATS.forEach(c => {
+    const d = document.createElement("div");
+    d.className = "cat";
+    d.innerHTML = "<span></span><span></span>";
+    d.children[0].textContent = c;
+    d.children[1].textContent = rupees(by[c]);
+    $("cats").appendChild(d);
+  });
+
+  const ul = $("list");
+  ul.innerHTML = "";
+  if (!rows.length) { ul.innerHTML = '<li class="empty">No expenses this month. Add one above.</li>'; return; }
+  rows.forEach(i => {
+    const li = document.createElement("li");
+    li.innerHTML = '<div class="info"><div class="item"></div><div class="date"></div></div><div class="amt"></div><button type="button">Delete</button>';
+    li.querySelector(".item").textContent = i.n;
+    li.querySelector(".date").textContent = dmy(i.d);
+    li.querySelector(".amt").textContent = rupees(i.a);
+    const b = li.querySelector("button");
+    let armed = false, timer;
+    b.onclick = () => {
+      if (!armed) {
+        armed = true; b.textContent = "Sure? Tap again"; b.style.fontWeight = "700";
+        timer = setTimeout(() => { armed = false; b.textContent = "Delete"; b.style.fontWeight = ""; }, 3000);
+        return;
+      }
+      clearTimeout(timer);
+      items = items.filter(x => x.id !== i.id); persist(); buildMonths(ym); render();
+    };
+    ul.appendChild(li);
+  });
+}
+
+$("save").onclick = () => {
+  const a = parseFloat($("amt").value), n = $("item").value.trim();
+  const d = parseDMY($("date").value);
+  if (!d) { $("err").textContent = "Enter a valid date as day/month/year, for example 25/12/2026."; return; }
+  if (!n) { $("err").textContent = "Enter the item name."; return; }
+  if (!a || a <= 0) { $("err").textContent = "Enter an amount greater than zero."; return; }
+  $("err").textContent = "";
+  items.push({ id: Date.now(), d: d, n: n, a: a });
+  persist();
+  $("item").value = ""; $("amt").value = "";
+  buildMonths(d.slice(0, 7));
+  render();
+};
+$("month").onchange = render;
+buildMonths();
+render();
+</script>
+</body>
+</html>
